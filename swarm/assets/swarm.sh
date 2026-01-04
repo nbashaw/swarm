@@ -1,13 +1,46 @@
 #!/bin/bash
 # Swarm runner - executes headless claude agents in a loop until completion
-# Usage: ./swarm.sh PLAN_FILE.md
+# Usage: ./swarm.sh [OPTIONS] PLAN_FILE.md
 
 set -e
 
-PLAN_FILE="$1"
+# Parse flags
+DRY_RUN=false
+VERBOSE=false
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    -n|--dry-run)
+      DRY_RUN=true
+      shift
+      ;;
+    -v|--verbose)
+      VERBOSE=true
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: ./swarm.sh [OPTIONS] PLAN_FILE.md"
+      echo ""
+      echo "Options:"
+      echo "  -n, --dry-run    Show what would happen without running claude"
+      echo "  -v, --verbose    Print logs, timing, and plan summary"
+      echo "  -h, --help       Show this help message"
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1"
+      echo "Run './swarm.sh --help' for usage"
+      exit 1
+      ;;
+    *)
+      PLAN_FILE="$1"
+      shift
+      ;;
+  esac
+done
 
 if [ -z "$PLAN_FILE" ]; then
-  echo "Usage: ./swarm.sh PLAN_FILE.md"
+  echo "Usage: ./swarm.sh [OPTIONS] PLAN_FILE.md"
   exit 1
 fi
 
@@ -23,17 +56,37 @@ N=1
 
 mkdir -p .context
 
+# Function to extract and print Log section
+print_log_section() {
+  local file="$1"
+  awk '/^## Log$/,0' "$file" 2>/dev/null || echo "(No log section found)"
+}
+
+# Function to extract and print Goal section
+print_goal_section() {
+  local file="$1"
+  awk '/^## Goal$/,/^## [^G]/' "$file" | sed '$d' 2>/dev/null || echo "(No goal section found)"
+}
+
 echo "Starting swarm for: $PLAN_FILE"
 echo "Done file: $DONE_FILE"
 echo "Max iterations: $MAX_ITERATIONS"
 echo ""
+
+if [ "$VERBOSE" = true ]; then
+  echo "════════════════════════════════════════"
+  echo "  Plan Summary"
+  echo "════════════════════════════════════════"
+  print_goal_section "$PLAN_FILE"
+  echo ""
+fi
 
 while [ ! -f "$DONE_FILE" ] && [ $N -le $MAX_ITERATIONS ]; do
   echo "════════════════════════════════════════"
   echo "  Iteration $N"
   echo "════════════════════════════════════════"
 
-  claude -p "This is iteration $N of the swarm workflow.
+  PROMPT="This is iteration $N of the swarm workflow.
 
 Work on the plan at $PLAN_FILE:
 1. Read the plan file to understand the goal and current state
@@ -52,6 +105,31 @@ Done file: $DONE_FILE
 
 IMPORTANT: If you are the Gatekeeper and decide GO, you MUST create the done file:
 touch $DONE_FILE"
+
+  START_TIME=$(date +%s)
+
+  if [ "$DRY_RUN" = true ]; then
+    echo "[DRY-RUN] Would execute: claude --dangerously-skip-permissions -p \"$PROMPT\""
+    echo ""
+  else
+    claude --dangerously-skip-permissions -p "$PROMPT"
+  fi
+
+  END_TIME=$(date +%s)
+  DURATION=$((END_TIME - START_TIME))
+
+  if [ "$VERBOSE" = true ]; then
+    echo ""
+    echo "────────────────────────────────────────"
+    echo "  Iteration $N completed in ${DURATION}s"
+    echo "────────────────────────────────────────"
+    echo ""
+    echo "════════════════════════════════════════"
+    echo "  Log Section"
+    echo "════════════════════════════════════════"
+    print_log_section "$PLAN_FILE"
+    echo ""
+  fi
 
   if [ -f "$DONE_FILE" ]; then
     echo ""

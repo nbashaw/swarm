@@ -57,7 +57,9 @@ swarm-skill/
 └── swarm/                         # The actual skill (symlinked)
     ├── SKILL.md                   # Skill instructions
     └── assets/
-        └── PLAN_TEMPLATE.md       # Plan template
+        ├── PLAN_TEMPLATE.md       # Plan template
+        ├── swarm.sh               # Swarm runner script
+        └── test_swarm.sh          # Test script for swarm.sh
 ```
 
 ### Releasing
@@ -69,6 +71,38 @@ When ready to share the skill with others:
 ```
 
 This creates `swarm.skill` in the repo root that others can install.
+
+## Running the Swarm
+
+The `swarm.sh` script executes autonomous agents in a loop until the plan is complete.
+
+**Basic usage:**
+```bash
+./swarm/assets/swarm.sh .context/YOUR_PLAN.md
+```
+
+**Available flags:**
+- `-n, --dry-run` - Show what would happen without executing claude
+- `-v, --verbose` - Print logs, timing, and plan summary after each iteration
+- `-h, --help` - Show help message
+
+**Examples:**
+```bash
+# Run with verbose output
+./swarm/assets/swarm.sh --verbose .context/refactor_plan.md
+
+# Test without running (dry run)
+./swarm/assets/swarm.sh --dry-run .context/feature_plan.md
+
+# Combine flags
+./swarm/assets/swarm.sh -v -n .context/test_plan.md
+```
+
+**Environment variables:**
+- `MAX_ITERATIONS` - Maximum iterations before stopping (default: 20)
+```bash
+MAX_ITERATIONS=50 ./swarm/assets/swarm.sh .context/big_task.md
+```
 
 ## Testing Tips
 
@@ -86,6 +120,11 @@ This creates `swarm.skill` in the repo root that others can install.
 - Are phases clearly defined?
 - Are review gates in place?
 - Is the Gatekeeper checklist specific?
+
+**Verify swarm.sh:** Test the runner script with the test suite
+```bash
+./swarm/assets/test_swarm.sh
+```
 
 ## Troubleshooting
 

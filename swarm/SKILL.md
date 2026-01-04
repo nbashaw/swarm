@@ -90,121 +90,95 @@ The agents will work through this autonomously. Ready to start?
 
 ### Step 3: Execute with Autonomous Agents
 
-Once the plan is written and user approves, spawn agents using headless Claude Code.
+Once the plan is written and user approves, run the swarm script.
 
-**Execution mechanism:** This skill spawns headless `claude` processes in a loop. Each iteration runs `claude -p "prompt"` with the iteration number and plan file path. The plan file serves as shared state between iterations. Agents signal completion by creating a `.done` file.
+**Execution mechanism:** The `swarm.sh` script spawns headless `claude` processes in a loop. Each iteration runs `claude -p "prompt"` with the iteration number and plan file path. The plan file serves as shared state between iterations. Agents signal completion by creating a `.done` file.
 
-**Spawning agents:**
+**Running the swarm:**
 
-Run agents in a loop until `.done` file is created:
+Use the Bash tool with `run_in_background: true` to start the swarm:
 
-```bash
-#!/bin/bash
-PLAN_FILE="$1"
-DONE_FILE=".context/.done-$(basename "$PLAN_FILE" .md)"
-MAX_ITERATIONS=20
-N=1
-
-while [ ! -f "$DONE_FILE" ] && [ $N -le $MAX_ITERATIONS ]; do
-  echo "=== Iteration $N ==="
-
-  claude -p "This is iteration $N of the swarm workflow.
-
-Work on the plan at $PLAN_FILE:
-1. Read the plan file to understand the goal and current state
-2. Check Phase 0 (pre-flight) — if work is already done, skip to Gatekeeper
-3. Based on iteration $N:
-   - If $N % 5 == 0: Adopt Reviewer role (fresh eyes on progress)
-   - If all phases complete: Adopt Gatekeeper role
-   - Otherwise: Adopt Worker role
-4. Execute next uncompleted steps
-5. Update checkboxes as you complete them
-6. Append your log entry with iteration number, role, and progress
-7. If Gatekeeper and GO decision: create done file at $DONE_FILE
-
-Plan file: $(pwd)/$PLAN_FILE
-Done file: $DONE_FILE"
-
-  N=$((N + 1))
-  sleep 2
-done
-
-if [ -f "$DONE_FILE" ]; then
-  echo "✓ Swarm completed after $((N - 1)) iterations"
-else
-  echo "✗ Max iterations reached without completion"
-fi
+```
+Bash(run_in_background=true):
+./path/to/swarm.sh .context/PLAN.md
 ```
 
-**Key points:**
-- Pass iteration number directly in the prompt (agents don't have to count log entries)
-- Reference plan file by path, not stdin
-- Loop exits when `.done` file appears
-- Max iterations prevent runaway loops
+This returns a `task_id`. Tell the user the swarm is starting, then use `TaskOutput` to wait for completion:
 
-**Parallel agents** (for independent phases):
-
-Run multiple instances targeting different phases:
-```bash
-claude -p "Work on Phase 1 of $PLAN_FILE. Create .done-phase1 when complete." &
-claude -p "Work on Phase 2 of $PLAN_FILE. Create .done-phase2 when complete." &
-wait
+```
+TaskOutput(task_id=<id>, block=true, timeout=600000)
 ```
 
-**During execution:**
+This blocks until the swarm finishes (up to 10 minutes) without burning tokens on polling. The swarm typically completes in 2-10 iterations.
 
-Tell the user:
+**Important:** The swarm script uses `--dangerously-skip-permissions` for headless agents. This is required for agents to edit files autonomously.
+
+**Tell the user:**
 ```
-Agents are now working autonomously on the plan. This may take several
-iterations. The plan file at [FILENAME] will be updated with progress
-in the Log section.
+Starting the swarm. Agents will work autonomously on the plan.
 
-The agents will:
+You can monitor progress by watching the plan file:
+  tail -f .context/PLAN.md
+
+The swarm will:
 - Execute steps and check them off
 - Log progress after each iteration
-- Adopt review roles at appropriate intervals
+- Run review gates at intervals
 - Complete the Gatekeeper checklist before finishing
 - Create .done when all criteria are met
+
+I'll let you know when it's complete.
 ```
 
-### Step 4: Monitor and Report Completion
+**Available flags:**
+- `--verbose` / `-v`: Show timing and log section after each iteration
+- `--dry-run` / `-n`: Preview what would run without executing
+- `--help` / `-h`: Show usage information
 
-**While agents work:**
-- Monitor the plan file's Log section for progress
-- Watch for `.done` file creation
-- If agents get stuck (same step for 3+ iterations), intervene
+### Step 4: Report Completion
 
-**When .done is created:**
+**When TaskOutput returns:**
 
-1. Read the final Log entry to verify Gatekeeper checklist was completed
-2. Read the .done file content if present
+1. Check if `.done` file exists (success) or max iterations reached (needs intervention)
+2. Read the last ~30 lines of the plan file to see the final Log entry
 3. Report to user:
 
+**On success:**
 ```
-The autonomous workflow has completed!
+The swarm has completed!
 
 Summary:
 - [Number] iterations executed
-- [Number] phases completed
-- Gatekeeper verification: [Passed/Issues]
+- Gatekeeper verification: [Passed]
 
 Final checks from agents:
-- Tests: [status]
-- Coverage: [number if applicable]
-- Changes: [git diff summary]
+- Tests: [status from log]
+- Changes: [git diff summary from log]
 
-The code is ready for your review. Check [FILENAME] for the full execution log.
+The code is ready for your review. Check [PLAN_FILE] for the full execution log.
 ```
 
-**If agents signal NO-GO:**
-
+**On max iterations (no .done file):**
 ```
-The agents have identified issues preventing completion:
+The swarm reached max iterations without completing.
+
+Last status from agents:
+[Summary from final log entry]
+
+Would you like me to:
+1. Resume the swarm for more iterations
+2. Review the plan and identify blockers
+3. Take over and complete manually
+```
+
+**On NO-GO decision:**
+```
+The agents completed but identified issues:
 [List issues from Gatekeeper log]
 
 Would you like me to:
-1. Spawn another agent to address these issues
-2. Review the code manually and fix specific problems
+1. Spawn another iteration to address these
+2. Review and fix the issues manually
 3. Adjust the plan and restart
 ```
 
@@ -268,6 +242,18 @@ Template for creating autonomous workflow plans. Copy and customize based on use
 ### assets/swarm.sh
 Bash script that runs the iteration loop. Usage:
 ```bash
-./swarm.sh PLAN_FILE.md
+./swarm.sh [OPTIONS] PLAN_FILE.md
 ```
+
+Options:
+- `-n, --dry-run`: Show what would happen without running agents
+- `-v, --verbose`: Print timing and log section after each iteration
+- `-h, --help`: Show help message
+
 Set `MAX_ITERATIONS` env var to override default (20).
+
+### assets/test_swarm.sh
+Test script for swarm.sh. Run to verify the script works:
+```bash
+./test_swarm.sh
+```
