@@ -90,31 +90,66 @@ The agents will work through this autonomously. Ready to start?
 
 ### Step 3: Execute with Autonomous Agents
 
-Once the plan is written and user approves, spawn agents to execute it.
+Once the plan is written and user approves, spawn agents using headless Claude Code.
 
-**Agent spawning strategy:**
+**Execution mechanism:** This skill spawns headless `claude` processes in a loop. Each iteration runs `claude -p "prompt"` with the iteration number and plan file path. The plan file serves as shared state between iterations. Agents signal completion by creating a `.done` file.
 
-**Option 1: Single agent loop** (simpler, good for sequential work)
+**Spawning agents:**
+
+Run agents in a loop until `.done` file is created:
+
+```bash
+#!/bin/bash
+PLAN_FILE="$1"
+DONE_FILE=".context/.done-$(basename "$PLAN_FILE" .md)"
+MAX_ITERATIONS=20
+N=1
+
+while [ ! -f "$DONE_FILE" ] && [ $N -le $MAX_ITERATIONS ]; do
+  echo "=== Iteration $N ==="
+
+  claude -p "This is iteration $N of the swarm workflow.
+
+Work on the plan at $PLAN_FILE:
+1. Read the plan file to understand the goal and current state
+2. Check Phase 0 (pre-flight) — if work is already done, skip to Gatekeeper
+3. Based on iteration $N:
+   - If $N % 5 == 0: Adopt Reviewer role (fresh eyes on progress)
+   - If all phases complete: Adopt Gatekeeper role
+   - Otherwise: Adopt Worker role
+4. Execute next uncompleted steps
+5. Update checkboxes as you complete them
+6. Append your log entry with iteration number, role, and progress
+7. If Gatekeeper and GO decision: create done file at $DONE_FILE
+
+Plan file: $(pwd)/$PLAN_FILE
+Done file: $DONE_FILE"
+
+  N=$((N + 1))
+  sleep 2
+done
+
+if [ -f "$DONE_FILE" ]; then
+  echo "✓ Swarm completed after $((N - 1)) iterations"
+else
+  echo "✗ Max iterations reached without completion"
+fi
 ```
-I'll spawn an agent that will work through the plan iteratively,
-checking off steps and logging progress. The agent will loop until
-creating a .done file signaling completion.
-```
 
-Use Task tool with `subagent_type: general-purpose`:
-- **Prompt**: "Work on the plan at [FILENAME]. Read the plan, execute the next uncompleted steps, update checkboxes, log your progress in the Log section. Check the iteration count and adopt the appropriate role (Reviewer every 5th iteration, Tester/Simplifier before final phase, Gatekeeper before .done). If you're the Gatekeeper and all checks pass, create a .done file. If not the Gatekeeper or checks fail, continue working."
-- **Description**: "Execute swarm plan iteration"
+**Key points:**
+- Pass iteration number directly in the prompt (agents don't have to count log entries)
+- Reference plan file by path, not stdin
+- Loop exits when `.done` file appears
+- Max iterations prevent runaway loops
 
-**Option 2: Parallel agents** (faster, for independent phases)
-```
-I'll spawn multiple agents in parallel to work on independent phases
-of the plan. Each will create a .done file when their phase is complete.
-```
+**Parallel agents** (for independent phases):
 
-Use multiple Task tool calls in parallel:
-- Each agent focuses on a specific phase
-- Each creates a phase-specific .done file (e.g., `.done-phase1`)
-- You coordinate and check all .done files before final completion
+Run multiple instances targeting different phases:
+```bash
+claude -p "Work on Phase 1 of $PLAN_FILE. Create .done-phase1 when complete." &
+claude -p "Work on Phase 2 of $PLAN_FILE. Create .done-phase2 when complete." &
+wait
+```
 
 **During execution:**
 
@@ -229,3 +264,10 @@ See `assets/PLAN_TEMPLATE.md` for a complete template.
 
 ### assets/PLAN_TEMPLATE.md
 Template for creating autonomous workflow plans. Copy and customize based on user requirements.
+
+### assets/swarm.sh
+Bash script that runs the iteration loop. Usage:
+```bash
+./swarm.sh PLAN_FILE.md
+```
+Set `MAX_ITERATIONS` env var to override default (20).
