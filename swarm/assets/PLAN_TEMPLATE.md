@@ -14,6 +14,13 @@
 
 ## Plan
 
+### Phase 0: Pre-flight Check
+Before starting work, verify:
+- [ ] Read the Goal and confirm understanding
+- [ ] Check if work is already done (run tests, check git log)
+- [ ] If already complete, skip to Gatekeeper immediately
+- [ ] Identify first incomplete step to work on
+
 ### Phase 1: [Name]
 - [ ] Step
 - [ ] Step
@@ -72,6 +79,11 @@ $ git diff --stat
 **REASON:** [explanation]
 
 If NO-GO: explain what's needed and DO NOT create .done
+
+**If GO:**
+- [ ] Log GO decision with timestamp and reasoning
+- [ ] Create .done file: `touch .context/.done-[project-name]`
+- [ ] Confirm .done file exists: `ls .context/.done-*`
 
 ## Rules
 
