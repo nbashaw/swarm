@@ -1,5 +1,5 @@
 #!/bin/bash
-# Swarm runner - executes headless claude agents in a loop until completion
+# Swarm runner - executes headless agents in a loop until completion
 # Usage: ./swarm.sh [OPTIONS] PLAN_FILE.md
 
 set -e
@@ -7,6 +7,7 @@ set -e
 # Parse flags
 DRY_RUN=false
 VERBOSE=false
+USE_CODEX=true  # Default to codex
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -18,13 +19,26 @@ while [[ $# -gt 0 ]]; do
       VERBOSE=true
       shift
       ;;
+    --codex)
+      USE_CODEX=true
+      shift
+      ;;
+    --claude)
+      USE_CODEX=false
+      shift
+      ;;
     -h|--help)
       echo "Usage: ./swarm.sh [OPTIONS] PLAN_FILE.md"
       echo ""
       echo "Options:"
-      echo "  -n, --dry-run    Show what would happen without running claude"
+      echo "  -n, --dry-run    Show what would happen without running agents"
       echo "  -v, --verbose    Print logs, timing, and plan summary"
+      echo "  --codex          Use Codex CLI in full-auto mode (default)"
+      echo "  --claude         Use Claude CLI instead of Codex"
       echo "  -h, --help       Show this help message"
+      echo ""
+      echo "Environment variables:"
+      echo "  MAX_ITERATIONS   Maximum iterations before stopping (default: 20)"
       exit 0
       ;;
     -*)
@@ -71,6 +85,11 @@ print_goal_section() {
 echo "Starting swarm for: $PLAN_FILE"
 echo "Done file: $DONE_FILE"
 echo "Max iterations: $MAX_ITERATIONS"
+if [ "$USE_CODEX" = true ]; then
+  echo "Agent: codex (full-auto mode)"
+else
+  echo "Agent: claude"
+fi
 echo ""
 
 if [ "$VERBOSE" = true ]; then
@@ -109,10 +128,18 @@ touch $DONE_FILE"
   START_TIME=$(date +%s)
 
   if [ "$DRY_RUN" = true ]; then
-    echo "[DRY-RUN] Would execute: claude --dangerously-skip-permissions -p \"$PROMPT\""
+    if [ "$USE_CODEX" = true ]; then
+      echo "[DRY-RUN] Would execute: codex exec --full-auto \"$PROMPT\""
+    else
+      echo "[DRY-RUN] Would execute: claude --dangerously-skip-permissions -p \"$PROMPT\""
+    fi
     echo ""
   else
-    claude --dangerously-skip-permissions -p "$PROMPT"
+    if [ "$USE_CODEX" = true ]; then
+      codex exec --full-auto "$PROMPT"
+    else
+      claude --dangerously-skip-permissions -p "$PROMPT"
+    fi
   fi
 
   END_TIME=$(date +%s)

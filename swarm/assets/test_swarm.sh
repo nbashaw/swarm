@@ -52,23 +52,47 @@ echo ""
 # Test 1: --help flag
 echo "Test 1: --help flag prints usage and exits 0"
 if OUTPUT=$("$SWARM_SH" --help 2>&1); then
-  if echo "$OUTPUT" | grep -q "Usage:"; then
-    pass "Test 1: --help works"
+  if echo "$OUTPUT" | grep -q "Usage:" && echo "$OUTPUT" | grep -q "\-\-codex" && echo "$OUTPUT" | grep -q "\-\-claude"; then
+    pass "Test 1: --help works and shows --codex/--claude flags"
   else
-    fail "Test 1: --help doesn't show usage"
+    fail "Test 1: --help doesn't show usage or flags"
   fi
 else
   fail "Test 1: --help exited with error"
 fi
 echo ""
 
-# Test 2: --dry-run flag
-echo "Test 2: --dry-run doesn't call claude"
+# Test 2: --dry-run flag (defaults to codex)
+echo "Test 2: --dry-run doesn't call agent and defaults to codex"
 OUTPUT=$("$SWARM_SH" --dry-run "$TEST_PLAN" 2>&1 | head -20)
 if echo "$OUTPUT" | grep -q "\[DRY-RUN\]"; then
-  pass "Test 2: --dry-run shows [DRY-RUN] message"
+  if echo "$OUTPUT" | grep -q "codex exec --full-auto"; then
+    pass "Test 2: --dry-run shows [DRY-RUN] with codex command"
+  else
+    fail "Test 2: --dry-run doesn't default to codex"
+  fi
 else
   fail "Test 2: --dry-run doesn't show [DRY-RUN] message"
+fi
+echo ""
+
+# Test 2b: --claude flag
+echo "Test 2b: --claude flag uses claude CLI"
+OUTPUT=$("$SWARM_SH" --dry-run --claude "$TEST_PLAN" 2>&1 | head -20)
+if echo "$OUTPUT" | grep -q "claude --dangerously-skip-permissions"; then
+  pass "Test 2b: --claude uses claude CLI"
+else
+  fail "Test 2b: --claude doesn't use claude CLI"
+fi
+echo ""
+
+# Test 2c: --codex flag (explicit)
+echo "Test 2c: --codex flag uses codex CLI"
+OUTPUT=$("$SWARM_SH" --dry-run --codex "$TEST_PLAN" 2>&1 | head -20)
+if echo "$OUTPUT" | grep -q "codex exec --full-auto"; then
+  pass "Test 2c: --codex uses codex CLI"
+else
+  fail "Test 2c: --codex doesn't use codex CLI"
 fi
 echo ""
 
