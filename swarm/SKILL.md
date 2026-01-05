@@ -92,7 +92,7 @@ The agents will work through this autonomously. Ready to start?
 
 Once the plan is written and user approves, run the swarm script.
 
-**Execution mechanism:** The `swarm.sh` script spawns headless `claude` processes in a loop. Each iteration runs `claude -p "prompt"` with the iteration number and plan file path. The plan file serves as shared state between iterations. Agents signal completion by creating a `.done` file.
+**Execution mechanism:** The `swarm.sh` script spawns headless agent processes in a loop. By default, it uses Codex CLI in full-auto mode (`codex exec --full-auto`). You can use `--claude` to switch to Claude CLI. Each iteration runs the agent with the iteration number and plan file path. The plan file serves as shared state between iterations. Agents signal completion by creating a `.done` file.
 
 **Running the swarm:**
 
@@ -111,7 +111,7 @@ TaskOutput(task_id=<id>, block=true, timeout=600000)
 
 This blocks until the swarm finishes (up to 10 minutes) without burning tokens on polling. The swarm typically completes in 2-10 iterations.
 
-**Important:** The swarm script uses `--dangerously-skip-permissions` for headless agents. This is required for agents to edit files autonomously.
+**Important:** The swarm script uses `--full-auto` for Codex (or `--dangerously-skip-permissions` for Claude) for headless agents. This is required for agents to edit files autonomously.
 
 **Tell the user:**
 ```
@@ -131,6 +131,8 @@ I'll let you know when it's complete.
 ```
 
 **Available flags:**
+- `--codex`: Use Codex CLI in full-auto mode (default)
+- `--claude`: Use Claude CLI instead of Codex
 - `--verbose` / `-v`: Show timing and log section after each iteration
 - `--dry-run` / `-n`: Preview what would run without executing
 - `--help` / `-h`: Show usage information
@@ -246,6 +248,8 @@ Bash script that runs the iteration loop. Usage:
 ```
 
 Options:
+- `--codex`: Use Codex CLI in full-auto mode (default)
+- `--claude`: Use Claude CLI instead of Codex
 - `-n, --dry-run`: Show what would happen without running agents
 - `-v, --verbose`: Print timing and log section after each iteration
 - `-h, --help`: Show help message
