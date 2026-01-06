@@ -2,6 +2,20 @@
 
 Autonomous multi-agent workflow system for complex coding tasks.
 
+## Installation
+
+1. Add the marketplace:
+   ```
+   /plugin marketplace add nbashaw/swarm
+   ```
+
+2. Install the skill:
+   ```
+   /plugin install swarm@nbashaw-swarm
+   ```
+
+That's it! Claude will automatically load the skill when you request non-trivial coding tasks.
+
 ## What It Does
 
 When invoked for non-trivial coding tasks, this skill:
